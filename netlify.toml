@@ -1,0 +1,18 @@
+# Netlify configuration file
+
+[build]
+  # This is the directory where your React app's build output is located.
+  # Make sure this matches your client's build settings.
+  publish = "client/build"
+  
+  # The command to build your React front-end.
+  command = "cd client && npm install && npm run build"
+  
+  # The directory where our serverless function source code lives.
+  functions = "netlify/functions"
+
+# This rule redirects all API requests to our serverless function.
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200

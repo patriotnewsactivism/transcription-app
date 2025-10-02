@@ -1,0 +1,419 @@
+import React, { useState, useCallback, useMemo } from 'react';
+
+// --- SVG Icons (for better portability) ---
+const FileIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+    <polyline points="14 2 14 8 20 8"></polyline>
+  </svg>
+);
+
+const YoutubeIcon = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" >
+        <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
+        <path d="m10 15 5-3-5-3z" />
+    </svg>
+);
+
+const UploadCloudIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path>
+    <path d="M12 12v9"></path>
+    <path d="m16 16-4-4-4 4"></path>
+  </svg>
+);
+
+const CheckCircleIcon = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+        <polyline points="22 4 12 14.01 9 11.01" />
+    </svg>
+);
+
+const AlertTriangleIcon = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+        <path d="M12 9v4" />
+        <path d="M12 17h.01" />
+    </svg>
+);
+
+const DownloadIcon = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="7 10 12 15 17 10" />
+        <line x1="12" x2="12" y1="15" y2="3" />
+    </svg>
+);
+
+// --- App Data ---
+const SERVICES = {
+    auto: { name: "Auto-Select", size: Infinity, features: "Intelligently chooses based on file size" },
+    openai: { name: "OpenAI Whisper", size: 25, features: "Quick processing, translation" },
+    elevateai: { name: "ElevateAI", size: 450, features: "High accuracy, enterprise-grade" },
+    assemblyai: { name: "AssemblyAI", size: 2000, features: "Large files, speaker diarization" },
+    youtube: { name: "YouTube Extractor", size: 0, features: "Direct extraction, metadata"}
+};
+
+const OUTPUT_FORMATS = ["txt", "srt", "vtt", "json", "csv"];
+const SUPPORTED_FILES = ".mp3, .wav, .m4a, .flac, .aac, .ogg, .wma, .mp4, .mov, .avi, .mkv, .webm, .3gp, .flv";
+
+// --- Helper Components ---
+
+const ServiceInfo = () => (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
+        {Object.entries(SERVICES).filter(([key]) => key !== 'auto' && key !== 'youtube').map(([key, { name, size, features }]) => (
+            <div key={key} className="bg-gray-800 p-4 rounded-lg border border-gray-700">
+                <h3 className="font-bold text-white">{name}</h3>
+                <p className="text-sm text-gray-400 mt-1">{`Max File Size: ${size}MB`}</p>
+                <p className="text-sm text-gray-400 mt-1">{`Features: ${features}`}</p>
+            </div>
+        ))}
+    </div>
+);
+
+const Dropzone = ({ onFilesAdded, dragging }) => (
+    <div className={`mt-4 p-8 border-2 border-dashed rounded-lg text-center transition-colors duration-200 ${dragging ? 'border-indigo-400 bg-gray-800' : 'border-gray-600 hover:border-gray-500'}`}>
+        <div className="flex flex-col items-center text-gray-400">
+            <UploadCloudIcon />
+            <p className="mt-2">Drag & drop files here, or click to select</p>
+            <p className="text-xs mt-1">Supported formats: MP3, WAV, MP4, MOV, etc.</p>
+        </div>
+    </div>
+);
+
+const ProgressBar = ({ progress }) => (
+    <div className="w-full bg-gray-700 rounded-full h-2.5">
+        <div className="bg-indigo-500 h-2.5 rounded-full" style={{ width: `${progress}%` }}></div>
+    </div>
+);
+
+// --- Main Application Component ---
+export default function App() {
+    const [inputType, setInputType] = useState('file');
+    const [files, setFiles] = useState([]);
+    const [youtubeUrl, setYoutubeUrl] = useState('');
+    const [service, setService] = useState('auto');
+    const [outputFormat, setOutputFormat] = useState('txt');
+    const [dragging, setDragging] = useState(false);
+    const [processing, setProcessing] = useState(false);
+    const [transcripts, setTranscripts] = useState([]);
+
+    const handleDragEvents = useCallback((e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.type === "dragenter" || e.type === "dragover") {
+            setDragging(true);
+        } else if (e.type === "dragleave") {
+            setDragging(false);
+        }
+    }, []);
+
+    const handleDrop = useCallback((e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(false);
+        const droppedFiles = [...e.dataTransfer.files];
+        if (droppedFiles.length) {
+            handleFilesAdded(droppedFiles);
+        }
+    }, []);
+
+    const handleFileSelect = (e) => {
+        const selectedFiles = [...e.target.files];
+        if (selectedFiles.length) {
+            handleFilesAdded(selectedFiles);
+        }
+    };
+    
+    const handleFilesAdded = (newFiles) => {
+        const fileList = newFiles.map(file => ({
+            id: `${file.name}-${file.lastModified}`,
+            file,
+            status: 'queued',
+            progress: 0,
+            result: null,
+            error: null,
+        }));
+        setFiles(prev => [...prev, ...fileList]);
+    };
+
+    const removeFile = (id) => {
+        setFiles(files => files.filter(f => f.id !== id));
+    };
+
+    // --- Real Transcription API Logic ---
+    const transcribeItem = async (item) => {
+        // Update status to transcribing
+        setFiles(currentFiles =>
+            currentFiles.map(f => f.id === item.id ? { ...f, status: 'transcribing', progress: 50 } : f)
+        );
+
+        const isFileUpload = !!item.file;
+        const endpoint = isFileUpload ? '/api/transcribe/file' : '/api/transcribe/youtube';
+        
+        let body;
+        const headers = {};
+
+        if (isFileUpload) {
+            const formData = new FormData();
+            formData.append('files', item.file);
+            formData.append('service', service);
+            // In a real app, you might add more options like language
+            // formData.append('language', 'en');
+            body = formData;
+        } else {
+            headers['Content-Type'] = 'application/json';
+            body = JSON.stringify({ url: item.url, service: 'youtube' });
+        }
+
+        try {
+            // NOTE: This requires a running backend server that implements the API.
+            // This call will fail until the backend is created.
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers,
+                body,
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({ message: 'An unknown error occurred.' }));
+                throw new Error(errorData.message || `Request failed with status ${response.status}`);
+            }
+
+            const result = await response.json();
+            // Assuming the API returns a 'transcript' field.
+            const transcriptText = result.transcript || "API did not return a transcript.";
+
+            const formattedResult = formatTranscript(transcriptText, outputFormat);
+
+            setFiles(currentFiles =>
+                currentFiles.map(f => f.id === item.id ? { ...f, status: 'complete', progress: 100, result: formattedResult, error: null } : f)
+            );
+            return { ...item, result: formattedResult, format: outputFormat };
+
+        } catch (error) {
+            console.error('Transcription error:', error);
+            const errorMessage = error.message || 'Failed to connect to the server.';
+            setFiles(currentFiles =>
+                currentFiles.map(f => f.id === item.id ? { ...f, status: 'error', progress: 100, error: errorMessage } : f)
+            );
+            // We'll re-throw to allow Promise.allSettled to catch it as 'rejected'
+            throw error;
+        }
+    };
+    
+    const getServiceForFile = (file) => {
+        const sizeMB = file.size / 1024 / 1024;
+        if (sizeMB <= 25) return 'openai';
+        if (sizeMB <= 450) return 'elevateai';
+        if (sizeMB <= 2000) return 'assemblyai';
+        return 'assemblyai'; // Fallback for very large files
+    };
+
+    const handleStartTranscription = async () => {
+        setProcessing(true);
+        setTranscripts([]);
+
+        const tasks = [];
+
+        if (inputType === 'file' && files.length > 0) {
+            tasks.push(...files.map(fileItem => {
+                const serviceToUse = service === 'auto' ? getServiceForFile(fileItem.file) : service;
+                // We pass the service to use in the item itself for the API call
+                return transcribeItem({ ...fileItem, service: serviceToUse });
+            }));
+        } else if (inputType === 'youtube' && youtubeUrl) {
+            const urlItem = { id: youtubeUrl, url: youtubeUrl, status: 'queued', progress: 0, result: null, error: null };
+            setFiles([urlItem]); // Use files state for UI consistency
+            tasks.push(transcribeItem({ ...urlItem, service: 'youtube' }));
+        }
+
+        const results = await Promise.allSettled(tasks);
+        setTranscripts(results.filter(r => r.status === 'fulfilled').map(r => r.value));
+        setProcessing(false);
+    };
+
+    // --- Output Formatting ---
+    const formatTranscript = (text, format) => {
+        const lines = text.split('. ');
+        switch (format) {
+            case 'srt':
+                return lines.map((line, i) => {
+                    const start = new Date(i * 5000).toISOString().substr(11, 8) + ',000';
+                    const end = new Date((i * 5000) + 4000).toISOString().substr(11, 8) + ',000';
+                    return `${i + 1}\n${start} --> ${end}\n${line}\n`;
+                }).join('\n');
+            case 'vtt':
+                return "WEBVTT\n\n" + lines.map((line, i) => {
+                    const start = new Date(i * 5000).toISOString().substr(11, 12);
+                    const end = new Date((i * 5000) + 4000).toISOString().substr(11, 12);
+                    return `${start} --> ${end}\n${line}\n`;
+                }).join('\n');
+            case 'json':
+                return JSON.stringify({
+                    text,
+                    segments: lines.map((line, i) => ({
+                        id: i + 1,
+                        start: i * 5,
+                        end: (i * 5) + 4,
+                        text: line
+                    }))
+                }, null, 2);
+            case 'csv':
+                return "start,end,text\n" + lines.map((line, i) => {
+                    return `${i*5},${(i*5)+4},"${line.replace(/"/g, '""')}"`;
+                }).join('\n');
+            default: // txt
+                return text;
+        }
+    };
+    
+    const downloadTranscript = (item) => {
+        const blob = new Blob([item.result], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const fileName = (item.file ? item.file.name.split('.')[0] : 'youtube_transcript') + `.${item.format}`;
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    };
+
+    const isReadyToTranscribe = useMemo(() => {
+        if (processing) return false;
+        if (inputType === 'file') return files.length > 0;
+        if (inputType === 'youtube') return youtubeUrl.trim().length > 10; // Basic check
+        return false;
+    }, [processing, inputType, files, youtubeUrl]);
+
+
+    return (
+        <div className="bg-gray-900 text-gray-200 min-h-screen font-sans p-4 sm:p-6 md:p-8">
+            <div className="max-w-6xl mx-auto">
+                <header className="text-center mb-8">
+                    <h1 className="text-4xl sm:text-5xl font-bold text-white">🎙️ Multi-Service Transcription App</h1>
+                    <p className="text-gray-400 mt-2">Intelligently transcribe audio & video with the best AI services.</p>
+                </header>
+
+                <main className="bg-gray-800/50 border border-gray-700 rounded-xl p-6 shadow-2xl shadow-black/20">
+                    {/* Step 1: Input Type */}
+                    <div className="mb-6">
+                        <h2 className="text-xl font-semibold mb-3 text-white">Step 1: Choose Input Type</h2>
+                        <div className="flex bg-gray-900/50 border border-gray-700 rounded-lg p-1">
+                            <button onClick={() => setInputType('file')} className={`w-full py-2.5 rounded-md text-sm font-medium transition-colors ${inputType === 'file' ? 'bg-indigo-600 text-white' : 'hover:bg-gray-700'}`}>
+                                <FileIcon className="inline-block mr-2 -mt-1" /> File Upload
+                            </button>
+                            <button onClick={() => setInputType('youtube')} className={`w-full py-2.5 rounded-md text-sm font-medium transition-colors ${inputType === 'youtube' ? 'bg-indigo-600 text-white' : 'hover:bg-gray-700'}`}>
+                                <YoutubeIcon className="inline-block mr-2 -mt-1" /> YouTube URL
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Step 2: Upload Content */}
+                    <div className="mb-6">
+                        <h2 className="text-xl font-semibold mb-3 text-white">Step 2: Provide Content</h2>
+                        {inputType === 'file' ? (
+                             <div 
+                                onDragEnter={handleDragEvents}
+                                onDragOver={handleDragEvents}
+                                onDragLeave={handleDragEvents}
+                                onDrop={handleDrop}
+                                onClick={() => document.getElementById('file-input').click()}
+                                className="cursor-pointer"
+                            >
+                                <input type="file" id="file-input" multiple accept={SUPPORTED_FILES} className="hidden" onChange={handleFileSelect} />
+                                <Dropzone dragging={dragging} />
+                            </div>
+                        ) : (
+                            <input 
+                                type="text" 
+                                value={youtubeUrl}
+                                onChange={(e) => setYoutubeUrl(e.target.value)}
+                                placeholder="e.g., https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+                                className="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                            />
+                        )}
+                    </div>
+                    
+                    {/* Step 3: Configure */}
+                    <div className="mb-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <h2 className="text-xl font-semibold mb-3 text-white">Step 3: Configure</h2>
+                             <label htmlFor="service-select" className="block text-sm font-medium text-gray-300 mb-1">Transcription Service</label>
+                            <select id="service-select" value={service} onChange={(e) => setService(e.target.value)} className="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                                {Object.entries(SERVICES).filter(([key]) => inputType === 'youtube' ? key === 'youtube' : key !== 'youtube').map(([key, {name}]) => (
+                                    <option key={key} value={key}>{name}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                             <h2 className="text-xl font-semibold mb-3 text-white">&nbsp;</h2>
+                             <label htmlFor="format-select" className="block text-sm font-medium text-gray-300 mb-1">Output Format</label>
+                            <select id="format-select" value={outputFormat} onChange={e => setOutputFormat(e.target.value)} className="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                                {OUTPUT_FORMATS.map(f => <option key={f} value={f}>.{f.toUpperCase()}</option>)}
+                            </select>
+                        </div>
+                    </div>
+                    
+                    {/* Action Button */}
+                     <button 
+                        onClick={handleStartTranscription} 
+                        disabled={!isReadyToTranscribe} 
+                        className="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 disabled:bg-gray-600 disabled:cursor-not-allowed transition-all text-lg flex items-center justify-center"
+                    >
+                        {processing ? (
+                            <>
+                                <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                Transcribing...
+                            </>
+                        ) : 'Start Transcription'}
+                    </button>
+                    
+                    {/* File List / Progress */}
+                    {files.length > 0 && (
+                        <div className="mt-8 space-y-4">
+                            <h2 className="text-xl font-semibold text-white">Processing Queue</h2>
+                            {files.map(item => (
+                                <div key={item.id} className="bg-gray-900/50 border border-gray-700 p-4 rounded-lg flex items-center space-x-4">
+                                    <div className="flex-shrink-0">
+                                        {item.status === 'complete' ? <CheckCircleIcon className="text-green-500" /> : item.status === 'error' ? <AlertTriangleIcon className="text-red-500" /> : <FileIcon />}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-medium text-white truncate">{item.file ? item.file.name : item.url}</p>
+                                        <p className="text-xs text-gray-400 capitalize">{item.status}</p>
+                                        {(item.status === 'uploading' || item.status === 'transcribing') && (
+                                            <div className="mt-2"><ProgressBar progress={item.progress} /></div>
+                                        )}
+                                        {item.status === 'error' && <p className="text-xs text-red-400 mt-1">{item.error}</p>}
+                                    </div>
+                                    {item.status === 'complete' && (
+                                        <button onClick={() => downloadTranscript(item)} className="ml-4 flex-shrink-0 bg-gray-700 hover:bg-gray-600 text-white p-2 rounded-full transition-colors">
+                                           <DownloadIcon />
+                                        </button>
+                                    )}
+                                    {!processing && (
+                                        <button onClick={() => removeFile(item.id)} className="ml-4 flex-shrink-0 text-gray-500 hover:text-red-400">&times;</button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                </main>
+
+                <ServiceInfo />
+                
+                <footer className="text-center mt-12 text-gray-500 text-sm">
+                    <p>Built with ❤️ using React, Tailwind CSS, and simulated AI services.</p>
+                    <p>This is a front-end demonstration based on the provided README.</p>
+                </footer>
+            </div>
+        </div>
+    );
+}
